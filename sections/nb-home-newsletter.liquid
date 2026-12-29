@@ -5,7 +5,7 @@
     <div class="nb-home-newsletter__body">{{ section.settings.body }}</div>
     {% form 'customer', class: 'nb-home-newsletter__form' %}
       <input type="hidden" name="contact[tags]" value="newsletter,nibana-notes,source:homepage">
-      <div class="nb-home-newsletter__field"><label class="visually-hidden" for="NewsletterEmail-{{ section.id }}">{{ section.settings.email_label }}</label><input id="NewsletterEmail-{{ section.id }}" type="email" name="contact[email]" autocomplete="email" placeholder="{{ section.settings.email_placeholder }}" required><button class="button" type="submit">{{ section.settings.button_label }}</button></div>
+      <div class="nb-home-newsletter__field">{% if section.settings.first_name_placeholder != blank %}<label class="visually-hidden" for="NewsletterFirstName-{{ section.id }}">{{ section.settings.first_name_placeholder }}</label><input id="NewsletterFirstName-{{ section.id }}" class="nb-home-newsletter__first-name" type="text" name="contact[first_name]" autocomplete="given-name" maxlength="50" placeholder="{{ section.settings.first_name_placeholder }}">{% endif %}<label class="visually-hidden" for="NewsletterEmail-{{ section.id }}">{{ section.settings.email_label }}</label><input id="NewsletterEmail-{{ section.id }}" type="email" name="contact[email]" autocomplete="email" placeholder="{{ section.settings.email_placeholder }}" required><button class="button" type="submit">{{ section.settings.button_label }}</button></div>
       {% if form.posted_successfully? %}<p class="nb-home-newsletter__message" tabindex="-1">{{ section.settings.success_message }}</p>{% endif %}
       {% if form.errors %}<div class="nb-home-newsletter__message nb-home-newsletter__message--error">{{ form.errors | default_errors }}</div>{% endif %}
     {% endform %}
@@ -21,11 +21,13 @@
 #nb-home-newsletter-{{ section.id }} .nb-home-newsletter__form{margin:32px auto 0;max-width:590px;}
 #nb-home-newsletter-{{ section.id }} .nb-home-newsletter__field{display:flex;gap:0;justify-content:center;border:1px solid rgba(255,255,255,.44);background:rgba(255,255,255,.12);padding:6px;}
 #nb-home-newsletter-{{ section.id }} input{flex:1;min-width:0;min-height:48px;border:0;background:#f7f1e8;color:#1f2c2a;padding:0 18px;border-radius:0;font-size:var(--nb-home-type-button);}
+#nb-home-newsletter-{{ section.id }} .nb-home-newsletter__first-name{flex:0 1 34%;border-right:1px solid rgba(31,44,42,.18);}
 #nb-home-newsletter-{{ section.id }} .button{min-height:48px;padding:0 24px;background:#223238;color:#f7f1e8;white-space:nowrap;border-radius:999px;font-size:var(--nb-home-type-button);font-weight:700;}
 #nb-home-newsletter-{{ section.id }} .nb-home-newsletter__microcopy,#nb-home-newsletter-{{ section.id }} .nb-home-newsletter__message{margin:14px 0 0;font-size:var(--nb-home-type-microcopy);line-height:1.5;opacity:.68;}
 #nb-home-newsletter-{{ section.id }} .nb-home-newsletter__message--error{color:#fff;text-align:left;}
-@media(max-width:749px){#nb-home-newsletter-{{ section.id }} .nb-home-newsletter__field{flex-direction:column;}#nb-home-newsletter-{{ section.id }} .button{justify-content:center;}}
+@media(max-width:749px){#nb-home-newsletter-{{ section.id }} .nb-home-newsletter__field{flex-direction:column;}#nb-home-newsletter-{{ section.id }} input{flex:0 0 auto;width:100%;}#nb-home-newsletter-{{ section.id }} .nb-home-newsletter__first-name{border-right:0;border-bottom:1px solid rgba(31,44,42,.18);}#nb-home-newsletter-{{ section.id }} .button{justify-content:center;}}
 {% endstyle %}
+<script src="{{ 'nb-home-newsletter.js' | asset_url }}" defer="defer"></script>
 {% schema %}
 {
   "name": "NB — Home newsletter",
@@ -64,6 +66,13 @@
       "type": "richtext",
       "id": "body",
       "label": "Body"
+    },
+    {
+      "type": "text",
+      "id": "first_name_placeholder",
+      "label": "First name placeholder",
+      "info": "Leave blank to hide the first name field.",
+      "default": "First name"
     },
     {
       "type": "text",

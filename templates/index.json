@@ -293,6 +293,7 @@
         "overline": "Nibana Notes",
         "heading": "Essays on self-awareness, desire, identity, relationships, and presence.",
         "body": "<p>For people who want to understand themselves before life has to force the lesson.</p>",
+        "first_name_placeholder": "First name",
         "email_label": "Email address",
         "email_placeholder": "Your email address",
         "button_label": "Join the list",
