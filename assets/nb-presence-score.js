@@ -1,6 +1,6 @@
 (function(){
   const KEYS={answers:'nb_presence_score_answers',email:'nb_presence_score_email',firstName:'nb_presence_score_first_name',lastName:'nb_presence_score_last_name',result:'nb_presence_score_result',started:'nb_presence_score_started_at',submitted:'nb_presence_score_submitted'};
-  const NAME_RE=/^[\p{L}\p{M}' .-]{1,50}$/u;
+  const NAME_RE=/^(?=.*\p{L})[\p{L}\p{M}\p{N}'’‘ʼ .,‐–-]{1,50}$/u;
   const bands={
     Performer:{range:'0–35',stage:'Performance',truth:'You have built the life, but performance is still running too much of it.',headline:'Built the life. Still managed by performance.',copy:['You have learned how to produce, hold things together, and keep moving. That has probably served you. It may also be costing more than you admit.','At this stage, presence is not yet stable because too much of life is still organised around output, image, responsibility, or control. The work is not to become less capable. The work is to see what your capability has been protecting you from feeling.'],primary:'Book a private conversation',primaryKey:'bookCallUrl',secondary:'Take the Surge Signature assessment',secondaryKey:'surgeUrl',tag:'presence-score-performer',stageCopy:'You are in the Performance stage. Life is still organised around output, approval, control, role, success, or image.'},
     Observer:{range:'36–55',stage:'Pattern',truth:'You are no longer only searching. You are beginning to see the pattern.',headline:'Something is missing. The pattern is becoming visible.',copy:['You know performance is not the whole story. You have started to see the gap between the life you have built and the life that would actually feel like yours.','This stage can be uncomfortable because the old performance no longer fully convinces you, but the new way is not stable yet. The work now is to stop treating discomfort as a problem and start reading it as information.'],primary:'Explore the Performance to Presence method',primaryKey:'methodUrl',secondary:'Take the Surge Signature assessment',secondaryKey:'surgeUrl',tag:'presence-score-observer',stageCopy:'You are in the Pattern stage. You can no longer fully believe the performance, but the deeper pattern is still becoming visible.'},
@@ -48,9 +48,11 @@
     const _resumeAfterSubmit=!_errMarker&&!!(_successMarker||_hadFlag||_urlOk);
     if(_errMarker){show('email');}
     const start=root.querySelector('[data-presence-start]');
-    start&&start.addEventListener('click',()=>{ state={index:0,answers:[]}; try{localStorage.setItem(KEYS.started,new Date().toISOString());localStorage.setItem(KEYS.answers,'[]');}catch(_){} track('quiz_started'); show('quiz'); renderQuestion(); });
+    start&&start.addEventListener('click',()=>{ clearContact(); state={index:0,answers:[]}; try{localStorage.setItem(KEYS.started,new Date().toISOString());localStorage.setItem(KEYS.answers,'[]');}catch(_){} track('quiz_started'); show('quiz'); renderQuestion(); });
     root.querySelector('[data-presence-back-email]')?.addEventListener('click',()=>{ state.index=7; show('quiz'); renderQuestion(); });
-    root.querySelector('.nb-presence-score__form')?.addEventListener('submit',onEmail);
+    const emailForm=root.querySelector('.nb-presence-score__form');
+    // Listen on window (capture) so a refused form stops here, before Shopify's own submit handling can send it anyway.
+    emailForm&&window.addEventListener('submit',e=>{ if(e.target===emailForm) onEmail(e); },true);
     root.querySelector('[data-presence-skip-email]')?.addEventListener('click',skipEmail);
     root.querySelector('[data-presence-fname]')?.addEventListener('input',function(){ this.setCustomValidity(''); });
     root.querySelector('[data-presence-lname]')?.addEventListener('input',function(){ this.setCustomValidity(''); });
@@ -66,19 +68,22 @@
       qEl.querySelector('[data-back]')?.addEventListener('click',()=>{ state.index=Math.max(0,state.index-1); renderQuestion(); });
       qEl.querySelectorAll('[data-value]').forEach(btn=>btn.addEventListener('click',()=>{ state.answers[state.index]=Number(btn.dataset.value); try{localStorage.setItem(KEYS.answers,JSON.stringify(state.answers));}catch(_){} track('quiz_question_answered',{question_number:state.index+1}); if(state.index===7){ show('email'); return; } if(state.index<questions.length-1){ state.index++; renderQuestion(); } else complete(); }));
     }
+    function stop(e){ e.preventDefault(); e.stopImmediatePropagation(); }
+    // A new attempt must never send its result to the address from an earlier one.
+    function clearContact(){ [KEYS.email,KEYS.firstName,KEYS.lastName,KEYS.submitted].forEach(k=>{ try{localStorage.removeItem(k);}catch(_){} }); }
     function onEmail(e){
       const fnameInput=root.querySelector('[data-presence-fname]');
       const lnameInput=root.querySelector('[data-presence-lname]');
       const input=root.querySelector('[data-presence-email]');
-      if(!input){ e.preventDefault(); return; }
+      if(!input){ stop(e); return; }
       if(fnameInput) fnameInput.setCustomValidity('');
       if(lnameInput) lnameInput.setCustomValidity('');
       const firstName=fnameInput?fnameInput.value.trim():'';
       const lastName=lnameInput?lnameInput.value.trim():'';
       const email=input.value.trim();
-      if(fnameInput&&!NAME_RE.test(firstName)){ e.preventDefault(); fnameInput.setCustomValidity(firstName?'Please enter a valid first name.':'First name is required.'); fnameInput.reportValidity(); return; }
-      if(lnameInput&&!NAME_RE.test(lastName)){ e.preventDefault(); lnameInput.setCustomValidity(lastName?'Please enter a valid last name.':'Last name is required.'); lnameInput.reportValidity(); return; }
-      if(!input.checkValidity()){ e.preventDefault(); input.reportValidity(); return; }
+      if(fnameInput&&!NAME_RE.test(firstName)){ stop(e); fnameInput.setCustomValidity(firstName?'Please enter a valid first name.':'First name is required.'); fnameInput.reportValidity(); return; }
+      if(lnameInput&&!NAME_RE.test(lastName)){ stop(e); lnameInput.setCustomValidity(lastName?'Please enter a valid last name.':'Last name is required.'); lnameInput.reportValidity(); return; }
+      if(!input.checkValidity()){ stop(e); input.reportValidity(); return; }
       try{localStorage.setItem(KEYS.email,email);localStorage.setItem(KEYS.firstName,firstName);localStorage.setItem(KEYS.lastName,lastName);localStorage.setItem(KEYS.submitted,'1');}catch(_){}
       track('quiz_email_submitted',{email_domain:(email.split('@')[1]||'').toLowerCase()});
       fetch('https://nibana-brevo-sync.nibana.workers.dev/?key=ccda216d6eb89592caad18eeb754697f774263bdfa84666c', {
@@ -90,7 +95,7 @@
     }
     function skipEmail(){
       if(!cfg.allowSkipEmail)return;
-      try{localStorage.removeItem(KEYS.email);}catch(_){}
+      clearContact();
       track('quiz_email_skipped');
       continueAfterEmail();
     }
