@@ -1,5 +1,5 @@
 (function(){
-  const KEYS={answers:'nb_presence_score_answers',email:'nb_presence_score_email',firstName:'nb_presence_score_first_name',lastName:'nb_presence_score_last_name',result:'nb_presence_score_result',started:'nb_presence_score_started_at',submitted:'nb_presence_score_submitted'};
+  const KEYS={answers:'nb_presence_score_answers',email:'nb_presence_score_email',firstName:'nb_presence_score_first_name',lastName:'nb_presence_score_last_name',result:'nb_presence_score_result',started:'nb_presence_score_started_at'};
   const NAME_RE=/^(?=.*\p{L})[\p{L}\p{M}\p{N}'’‘ʼ .,‐–-]{1,50}$/u;
   const bands={
     Performer:{range:'0–35',stage:'Performance',truth:'You have built the life, but performance is still running too much of it.',headline:'Built the life. Still managed by performance.',copy:['You have learned how to produce, hold things together, and keep moving. That has probably served you. It may also be costing more than you admit.','At this stage, presence is not yet stable because too much of life is still organised around output, image, responsibility, or control. The work is not to become less capable. The work is to see what your capability has been protecting you from feeling.'],primary:'Book a private conversation',primaryKey:'bookCallUrl',secondary:'Take the Surge Signature assessment',secondaryKey:'surgeUrl',tag:'presence-score-performer',stageCopy:'You are in the Performance stage. Life is still organised around output, approval, control, role, success, or image.'},
@@ -38,29 +38,15 @@
     });
     show('landing');
     const data=await fetch(cfg.dataUrl,{credentials:'same-origin'}).then(r=>r.json()); questions=data.questions||[];
-    try{ state.answers=JSON.parse(localStorage.getItem(KEYS.answers)||'[]'); }catch(_){ }
-    const _successMarker=root.querySelector('[data-presence-posted-successfully]');
-    const _errMarker=root.querySelector('[data-presence-has-errors]');
-    let _hadFlag=false; try{_hadFlag=localStorage.getItem(KEYS.submitted)==='1';}catch(_){}
-    const _qs=new URLSearchParams(window.location.search);
-    const _urlOk=_qs.get('customer_posted')==='true';
-    if(_successMarker||_hadFlag||_urlOk){try{localStorage.removeItem(KEYS.submitted);}catch(_){}}
-    const _resumeAfterSubmit=!_errMarker&&!!(_successMarker||_hadFlag||_urlOk);
-    if(_errMarker){show('email');}
+    let contact = null;
     const start=root.querySelector('[data-presence-start]');
     start&&start.addEventListener('click',()=>{ clearContact(); state={index:0,answers:[]}; try{localStorage.setItem(KEYS.started,new Date().toISOString());localStorage.setItem(KEYS.answers,'[]');}catch(_){} track('quiz_started'); show('quiz'); renderQuestion(); });
     root.querySelector('[data-presence-back-email]')?.addEventListener('click',()=>{ state.index=7; show('quiz'); renderQuestion(); });
     const emailForm=root.querySelector('.nb-presence-score__form');
-    // Listen on window (capture) so a refused form stops here, before Shopify's own submit handling can send it anyway.
-    emailForm&&window.addEventListener('submit',e=>{ if(e.target===emailForm) onEmail(e); },true);
+    emailForm?.addEventListener('submit',onEmail);
     root.querySelector('[data-presence-skip-email]')?.addEventListener('click',skipEmail);
     root.querySelector('[data-presence-fname]')?.addEventListener('input',function(){ this.setCustomValidity(''); });
     root.querySelector('[data-presence-lname]')?.addEventListener('input',function(){ this.setCustomValidity(''); });
-    if(_resumeAfterSubmit){
-      if(hasCompletePriorAnswers()){ state.index=8; show('quiz'); renderQuestion(); }
-      else{ try{localStorage.removeItem(KEYS.submitted);}catch(_){} state.index=0; show('quiz'); renderQuestion(); }
-    }
-    function hasCompletePriorAnswers(){ for(let i=0;i<8;i++){ if(state.answers[i]===undefined||state.answers[i]===null||state.answers[i]==='')return false; } return true; }
     function renderQuestion(){
       const q=questions[state.index]; if(!q)return;
       const pct=Math.round((state.index/questions.length)*100); pEl.style.width=pct+'%';
@@ -70,28 +56,49 @@
     }
     function stop(e){ e.preventDefault(); e.stopImmediatePropagation(); }
     // A new attempt must never send its result to the address from an earlier one.
-    function clearContact(){ [KEYS.email,KEYS.firstName,KEYS.lastName,KEYS.submitted].forEach(k=>{ try{localStorage.removeItem(k);}catch(_){} }); }
+    function clearContact(){
+      contact = null;
+      [KEYS.email,KEYS.firstName,KEYS.lastName,'nb_presence_score_submitted'].forEach(k=>{ try{localStorage.removeItem(k);}catch(_){} });
+    }
+    // A newer submission or the final result supersedes pending capture retries.
+    async function sync(person, tags){
+      const capture = tags.length === 0;
+      const body = JSON.stringify({
+        email: person.email, first_name: person.firstName, last_name: person.lastName,
+        tags, consent: true, presence_score: true
+      });
+      for (const delay of [0, 1000, 4000]) {
+        if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+        if (capture && (contact !== person || person.finished)) return;
+        try {
+          const response = await fetch('https://nibana-brevo-sync.nibana.workers.dev/?key=ccda216d6eb89592caad18eeb754697f774263bdfa84666c', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body, keepalive: true, signal: globalThis.AbortSignal?.timeout?.(10000)
+          });
+          if (response.ok) return;
+        } catch (_) { /* A failed save must never block the next question. */ }
+      }
+      track('quiz_sync_failed',{stage: capture ? 'capture' : 'result'});
+    }
     function onEmail(e){
+      stop(e);
       const fnameInput=root.querySelector('[data-presence-fname]');
       const lnameInput=root.querySelector('[data-presence-lname]');
       const input=root.querySelector('[data-presence-email]');
-      if(!input){ stop(e); return; }
+      if(!input || screens.email.hidden) return;
       if(fnameInput) fnameInput.setCustomValidity('');
       if(lnameInput) lnameInput.setCustomValidity('');
       const firstName=fnameInput?fnameInput.value.trim():'';
       const lastName=lnameInput?lnameInput.value.trim():'';
       const email=input.value.trim();
-      if(fnameInput&&!NAME_RE.test(firstName)){ stop(e); fnameInput.setCustomValidity(firstName?'Please enter a valid first name.':'First name is required.'); fnameInput.reportValidity(); return; }
-      if(lnameInput&&!NAME_RE.test(lastName)){ stop(e); lnameInput.setCustomValidity(lastName?'Please enter a valid last name.':'Last name is required.'); lnameInput.reportValidity(); return; }
-      if(!input.checkValidity()){ stop(e); input.reportValidity(); return; }
-      try{localStorage.setItem(KEYS.email,email);localStorage.setItem(KEYS.firstName,firstName);localStorage.setItem(KEYS.lastName,lastName);localStorage.setItem(KEYS.submitted,'1');}catch(_){}
+      if(fnameInput&&!NAME_RE.test(firstName)){ fnameInput.setCustomValidity(firstName?'Please enter a valid first name.':'First name is required.'); fnameInput.reportValidity(); return; }
+      if(lnameInput&&!NAME_RE.test(lastName)){ lnameInput.setCustomValidity(lastName?'Please enter a valid last name.':'Last name is required.'); lnameInput.reportValidity(); return; }
+      if(!input.checkValidity()){ input.reportValidity(); return; }
+      contact = {email, firstName, lastName};
       track('quiz_email_submitted',{email_domain:(email.split('@')[1]||'').toLowerCase()});
-      fetch('https://nibana-brevo-sync.nibana.workers.dev/?key=ccda216d6eb89592caad18eeb754697f774263bdfa84666c', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({email: email, first_name: firstName, last_name: lastName, tags: [], consent: true}),
-        keepalive: true,
-      }).catch(() => {});
+      continueAfterEmail();
+      void sync(contact, []);
     }
     function skipEmail(){
       if(!cfg.allowSkipEmail)return;
@@ -115,11 +122,10 @@
       if(primaryKey==='lifeWheelUrl'&&!cfg.lifeWheelUrl){primaryLabel='Explore the Performance to Presence method';primaryKey='methodUrl';}
       screens.results.innerHTML=`<div class="nb-presence-score__result-hero"><p class="nb-presence-score__eyebrow">Your Presence Score</p><div class="nb-presence-score__number"><span data-count>0</span><small>/100</small></div><h1>The ${esc(r.band)}</h1><p>${esc(b.truth)}</p><div class="nb-presence-score__scorebar"><span style="width:${r.totalScore}%"></span></div></div><div class="nb-presence-score__result-body"><section class="nb-presence-score__card"><p class="nb-presence-score__label">Your place in the work</p><div class="nb-presence-score__journey">${stages.map(s=>`<span class="${b.stage.indexOf(s)>-1?'is-active':''}">${s}</span>`).join('')}</div><p>${esc(b.stageCopy)}</p></section><section class="nb-presence-score__card"><p class="nb-presence-score__label">Your breakdown</p>${dims.map(d=>`<div class="nb-presence-score__dim ${d[0]===r.weakest?'is-lowest':''}"><div><strong>${d[0]}</strong><span>${d[1]}%</span></div><i><b style="width:${d[1]}%"></b></i></div>`).join('')}</section><section class="nb-presence-score__card"><p class="nb-presence-score__label">What this means</p><h2>${esc(b.headline)}</h2>${b.copy.map(p=>`<p>${esc(p)}</p>`).join('')}</section><section class="nb-presence-score__card nb-presence-score__card--lowest"><p class="nb-presence-score__label">Your lowest dimension</p><h2>${esc(w[0])}</h2><p>${esc(w[1])}</p><p>${esc(w[2])}</p></section><section class="nb-presence-score__card nb-presence-score__next"><p class="nb-presence-score__label">Your next step</p><h2>Keep the movement honest.</h2><div>${cta(primaryLabel,primaryKey)}${cta(b.secondary,b.secondaryKey,'nb-presence-score__cta--secondary')}</div></section></div>`;
       show('results'); animateCount(screens.results.querySelector('[data-count]'),r.totalScore); track('quiz_result_viewed',resultParams(r));
-      fetch('https://nibana-brevo-sync.nibana.workers.dev/?key=ccda216d6eb89592caad18eeb754697f774263bdfa84666c', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({email: localStorage.getItem(KEYS.email)||'', first_name: localStorage.getItem(KEYS.firstName)||'', last_name: localStorage.getItem(KEYS.lastName)||'', tags: ['presence-score-quiz', b.tag], consent: true}),
-      }).catch(() => {});
+      if (contact) {
+        contact.finished = true;
+        void sync(contact, ['presence-score-quiz', b.tag]);
+      }
       screens.results.querySelectorAll('[data-cta-label]').forEach(a=>a.addEventListener('click',()=>track('quiz_cta_clicked',Object.assign(resultParams(r),{cta_label:a.dataset.ctaLabel,cta_url:a.dataset.ctaUrl}))));
     }
     function animateCount(el,target){ let n=0, start=performance.now(); function step(t){ n=Math.min(target,Math.round(((t-start)/900)*target)); el.textContent=n; if(n<target)requestAnimationFrame(step); } requestAnimationFrame(step); }
