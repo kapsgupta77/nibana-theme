@@ -134,7 +134,7 @@ Also mirrors to:
 
           <div class="nb-field nb-field--full">
             <label class="nb-label" for="nbc-message">{{ section.settings.label_message | default: 'Message' | escape }}</label>
-            <textarea class="nb-input" id="nbc-message" name="contact[body]" rows="6" placeholder="How can we help?" required></textarea>
+            <textarea class="nb-input" id="nbc-message" maxlength="5000" name="contact[body]" rows="6" placeholder="How can we help?" required></textarea>
           </div>
         </div>
 
